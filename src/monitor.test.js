@@ -34,6 +34,7 @@ async function runMonitor(
     houseFound = true,
     telegramError = null,
     addressMessage = null,
+    gridStatusData = null,
   } = {}
 ) {
   const directory = mkdtempSync(path.join(tmpdir(), "dtek-monitor-test-"))
@@ -97,6 +98,8 @@ async function runMonitor(
       }
     });
     globalThis.fetch = async (url, options) => {
+      if (url.includes("regions.json"))
+        return { json: async () => (${JSON.stringify(gridStatusData)}) };
       if (!url.startsWith('https://api.telegram.org/'))
         throw new Error('Unexpected request: ' + url);
       const body = JSON.parse(options.body);
@@ -132,7 +135,7 @@ async function runMonitor(
         STREET: "вул. Західна",
         HOUSE: "10",
         CHECK_ADDRESS: "true",
-        CHECK_GRID_STATUS: "false",
+        CHECK_GRID_STATUS: String(Boolean(gridStatusData)),
         CHANNEL_TRIGGER: String(channelTrigger),
         CHANNEL_TRIGGER_CHAT_ID: channelTrigger ? triggerChatId : "",
         CHANNEL_TRIGGER_MESSAGE_ID: channelTrigger ? triggerMessageId : "",
@@ -229,6 +232,69 @@ test("does not repeat a local emergency clearance", async () => {
   })
 
   assert.doesNotMatch(stdout, /MESSAGE:/)
+})
+
+test("replies to the active regional emergency to cancel it", async () => {
+  const { stdout } = await runMonitor("", null, {
+    message_id: 77,
+    date: 1,
+    outageText: "Previous regional emergency",
+    messageType: "emergency",
+  })
+
+  assert.match(stdout, /METHOD:sendMessage/)
+  assert.match(stdout, /REPLY:true/)
+  assert.match(stdout, /REPLY_TO:77/)
+  assert.match(stdout, /✅ <b>Екстрені \/ аварійні відключення скасовано\.<\/b>/)
+})
+
+test("does not update a closed regional emergency thread", async () => {
+  const gridStatusData = {
+    regions: [
+      {
+        slug: "kyiv-oblast",
+        emoji: "🔴",
+        name_uk: "Київська область",
+        title_uk: "Застосовані графіки погодинних відключень",
+      },
+    ],
+  }
+  const { stdout } = await runMonitor(
+    "",
+    "Діють стабілізаційні відключення.",
+    {
+      message_id: 77,
+      date: 1,
+      outageText: "Previous regional cancellation",
+      messageType: "emergency-canceled",
+    },
+    false,
+    "-1",
+    "-1",
+    "42",
+    false,
+    { gridStatusData }
+  )
+
+  assert.doesNotMatch(stdout, /METHOD:|MESSAGE:/)
+})
+
+test("starts a new thread when an emergency follows a closed regional thread", async () => {
+  const { stdout } = await runMonitor(
+    "",
+    "За наказом НЕК Укренерго введені екстрені відключення електроенергії.",
+    {
+      message_id: 77,
+      date: 1,
+      outageText: "Previous regional cancellation",
+      messageType: "emergency-canceled",
+    }
+  )
+
+  assert.match(stdout, /METHOD:sendMessage/)
+  assert.match(stdout, /REPLY:false/)
+  assert.match(stdout, /EDIT_TO:none/)
+  assert.match(stdout, /🚨 <b>Екстрені \/ аварійні відключення:<\/b>/)
 })
 
 test("announces a local emergency from an automatic channel trigger as a channel message", async () => {

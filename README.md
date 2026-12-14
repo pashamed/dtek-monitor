@@ -142,7 +142,7 @@ npm run watch
    - A regional emergency/accident notice is sent as **one message**. Changes to the notice or grid status **edit that message**. In the standalone monitor, a notice announcing active emergency outages in some districts still triggers an alert when stabilization schedules apply elsewhere; an accident (“через аварію”) also takes priority. Plain stabilization notices and advice to avoid emergency outages do not trigger alerts.
    - Clearance is sent as a **reply** only after two checks of a genuine DTEK page in the same run, 30 seconds apart. It **closes the thread**; the next emergency starts a new message.
    - A local address emergency is cleared only after DTEK returns no active outage on two address checks, 30 seconds apart; the bot replies that the local emergency is no longer listed and advises checking again in 15 minutes if power is still out.
-   - After clearance, the grid-status line in the clearance message continues to be edited until a new emergency starts.
+   - A cancellation is posted as a reply to the active emergency and closes that thread. The closed thread is not updated again; the next emergency starts a new thread.
    - Address outages edit the current message while time and cause are unchanged; otherwise they reply to the previous message. The first message of a new day is separate.
 
 5. **State:** `last-message.json` lives on the separate `artifacts` branch. The workflow mounts that branch at `artifacts/` and commits changes after the script completes. A fresh fork creates the branch on the first run with state to save. Local runs use the ignored `artifacts/` directory.

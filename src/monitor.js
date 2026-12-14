@@ -402,21 +402,10 @@ async function sendNotification({ text, outageText, messageType }) {
   const isOutageChanged = lastMessage.outageText !== outageText
   const hasMessageId = Boolean(lastMessage.message_id)
   const hasOpenMessage = hasMessageId && !isThreadClosed
-  // A closed thread's cancellation message keeps getting its status refreshed
-  const isCancellationUpdate =
-    isThreadClosed && hasMessageId && messageType === "emergency-canceled"
-
-  if (isCancellationUpdate && !isOutageChanged) {
-    console.log("🟡 Notification not changed.")
-    return
-  }
-
   // An open emergency message is updated in place when the notice changes
   const isEmergencyUpdate =
     messageType === "emergency" && isEmergencyMessage(lastMessage)
-  const isEdit =
-    isCancellationUpdate ||
-    (hasOpenMessage && (!isOutageChanged || isEmergencyUpdate))
+  const isEdit = hasOpenMessage && (!isOutageChanged || isEmergencyUpdate)
   const isReply = hasOpenMessage && !isEdit
 
   try {
@@ -718,16 +707,6 @@ async function run() {
     )
     await sendNotification(message)
     return
-  }
-
-  if (lastMessage?.messageType === "emergency-canceled") {
-    // Keep the closed thread's status current until a new emergency starts
-    const gridStatusLine = await getGridStatusLine()
-    if (gridStatusLine) {
-      await sendNotification(
-        generateEmergencyCancellationMessage(regionalNotice, gridStatusLine)
-      )
-    }
   }
 
   if (!info) return
